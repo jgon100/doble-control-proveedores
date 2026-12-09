@@ -540,6 +540,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         class="mt-5 w-full bg-wmspark hover:bg-yellow-400 text-wmblue font-bold py-3 rounded-lg transition flex items-center justify-center gap-2">
          Finalizar y Exportar PDF
       </button>
+      <button id="btn-compartir-pdf" onclick="compartirPDF()"
+        class="hidden mt-2 w-full bg-white border-2 border-wmblue hover:bg-blue-50 text-wmblue font-bold py-2.5 rounded-lg transition flex items-center justify-center gap-2 text-sm">
+        Enviar a imprimir (compartir a OneDrive)
+      </button>
     </div>
 
   </section>
@@ -743,12 +747,13 @@ function nuevoControl() {
   renderItems();
 }
 
-// ---------- Exportar PDF (todo en el navegador, con jsPDF) ----------
-function exportarPDF() {
+// ---------- Construccion del PDF (todo en el navegador, con jsPDF) ----------
+// Devuelve {doc, nombreArchivo} o null si falta algo (ya avisa con un banner).
+function construirPDF() {
   const proveedor = document.getElementById('select-proveedor').value;
   const items = cargarItems();
-  if (!proveedor) { mostrarBanner('Elige un proveedor antes de exportar.', 'error'); return; }
-  if (items.length === 0) { mostrarBanner('Agrega al menos un item antes de exportar.', 'error'); return; }
+  if (!proveedor) { mostrarBanner('Elige un proveedor antes de exportar.', 'error'); return null; }
+  if (items.length === 0) { mostrarBanner('Agrega al menos un item antes de exportar.', 'error'); return null; }
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'cm', format: 'letter' });
@@ -814,8 +819,44 @@ function exportarPDF() {
   doc.text('Doble Control de Proveedores - Walmart Proteccion de Activos (c) 2026', 1.3, y + 1.7);
 
   const nombreArchivo = 'DobleControl_' + proveedor.replace(/\s+/g, '') + '_' + new Date().toISOString().slice(0, 10) + '.pdf';
-  doc.save(nombreArchivo);
-  mostrarBanner('PDF generado: ' + nombreArchivo, 'ok');
+  return { doc, nombreArchivo };
+}
+
+function exportarPDF() {
+  const resultado = construirPDF();
+  if (!resultado) return;
+  resultado.doc.save(resultado.nombreArchivo);
+  mostrarBanner('PDF generado: ' + resultado.nombreArchivo, 'ok');
+}
+
+// ---------- Compartir el PDF (OneDrive, WhatsApp, etc. via el selector
+// nativo del celular) -- pensado para mandarlo a imprimir automaticamente:
+// ver impresion_automatica/ en el repo para el vigilante que corre en la PC.
+async function compartirPDF() {
+  const resultado = construirPDF();
+  if (!resultado) return;
+
+  const { doc, nombreArchivo } = resultado;
+  const blobPDF = doc.output('blob');
+  const archivo = new File([blobPDF], nombreArchivo, { type: 'application/pdf' });
+
+  if (!navigator.canShare || !navigator.canShare({ files: [archivo] })) {
+    mostrarBanner('Este navegador no soporta compartir archivos. Usa "Exportar PDF" y subilo a mano.', 'error');
+    return;
+  }
+
+  try {
+    await navigator.share({
+      files: [archivo],
+      title: 'Doble Control de Proveedores',
+      text: nombreArchivo,
+    });
+    mostrarBanner('PDF listo para compartir: elegi OneDrive para que se imprima solo.', 'ok');
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      mostrarBanner('No se pudo compartir el PDF (' + err + ').', 'error');
+    }
+  }
 }
 
 // ---------- Escaner de codigo de barras (camara) ----------
@@ -918,6 +959,13 @@ function escapeAttr(s) { return escapeHtml(s); }
 // ---------- Arranque ----------
 renderProveedores();
 renderItems();
+
+// El boton de "Enviar a imprimir" solo tiene sentido si el navegador
+// soporta compartir archivos (Web Share API nivel 2). En navegadores que
+// no lo soportan (ej. desktop), ni lo mostramos -- queda "Exportar PDF".
+if (navigator.canShare && navigator.canShare({ files: [new File([''], 'test.pdf', { type: 'application/pdf' })] })) {
+  document.getElementById('btn-compartir-pdf').classList.remove('hidden');
+}
 </script>
 
 </body>
