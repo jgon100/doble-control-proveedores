@@ -557,8 +557,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <h3 class="font-bold text-gray-700 text-sm">Escanear código de barras</h3>
       <button onclick="cerrarScanner()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
     </div>
-    <div id="reader-scanner" class="w-full min-h-[280px] bg-black flex items-center justify-center">
-      <span id="scanner-loading" class="text-gray-400 text-xs">Iniciando camara...</span>
+    <div id="reader-scanner" class="w-full min-h-[280px] bg-black relative overflow-hidden">
+      <span id="scanner-loading-msg" class="absolute inset-0 flex items-center justify-center text-gray-400 text-xs">Iniciando camara...</span>
     </div>
     <div id="scanner-error" class="hidden px-5 py-3 text-sm text-red-700 bg-red-50 border-t border-red-200"></div>
     <div class="px-5 py-3 border-t border-gray-200 flex items-center justify-between gap-3">
@@ -841,8 +841,7 @@ function mostrarErrorScanner(msg) {
 function abrirScanner() {
   document.getElementById('modal-scanner').classList.remove('hidden');
   document.getElementById('scanner-error').classList.add('hidden');
-  document.getElementById('reader-scanner').innerHTML =
-    '<span class="text-gray-400 text-xs">Iniciando camara...</span>';
+  document.getElementById('scanner-loading-msg').classList.remove('hidden');
 
   // Esperamos a que el modal termine de pintarse antes de medir el
   // contenedor -- si arrancamos la camara con el modal recien visible,
@@ -856,7 +855,12 @@ function abrirScanner() {
           verbose: false,
         });
 
-        const config = { fps: 10, qrbox: { width: 260, height: 140 }, aspectRatio: 1.4 };
+        // Sin qrbox/aspectRatio fijos: usamos todo el cuadro de la camara
+        // para escanear. Forzar una region recortada (qrbox) con una
+        // relacion de aspecto que no coincide con la del video real es
+        // una causa conocida de que el visor quede oculto detras de la
+        // capa sombreada de la libreria.
+        const config = { fps: 10 };
 
         scannerActivo.start(
           { facingMode: 'environment' },
@@ -867,7 +871,9 @@ function abrirScanner() {
             cerrarScanner();
           },
           () => { /* frame sin codigo detectado todavia, no es un error */ }
-        ).catch((err) => {
+        ).then(() => {
+          document.getElementById('scanner-loading-msg').classList.add('hidden');
+        }).catch((err) => {
           mostrarErrorScanner('No se pudo acceder a la camara (' + err + '). Podes escribir el codigo manualmente.');
         });
       } catch (err) {
@@ -885,6 +891,7 @@ function cerrarScanner() {
     activo.stop().then(() => activo.clear()).catch(() => {});
   }
   modal.classList.add('hidden');
+  document.getElementById('scanner-loading-msg').classList.remove('hidden');
 }
 
 function fmtCantidad(v) {
