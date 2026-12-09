@@ -557,7 +557,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       <h3 class="font-bold text-gray-700 text-sm">Escanear código de barras</h3>
       <button onclick="cerrarScanner()" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
     </div>
-    <div id="reader-scanner" class="w-full"></div>
+    <div id="reader-scanner" class="w-full min-h-[280px] bg-black flex items-center justify-center">
+      <span id="scanner-loading" class="text-gray-400 text-xs">Iniciando camara...</span>
+    </div>
     <div id="scanner-error" class="hidden px-5 py-3 text-sm text-red-700 bg-red-50 border-t border-red-200"></div>
     <div class="px-5 py-3 border-t border-gray-200 flex items-center justify-between gap-3">
       <p class="text-xs text-gray-400">Apuntá la cámara al código de barras del producto.</p>
@@ -839,25 +841,39 @@ function mostrarErrorScanner(msg) {
 function abrirScanner() {
   document.getElementById('modal-scanner').classList.remove('hidden');
   document.getElementById('scanner-error').classList.add('hidden');
+  document.getElementById('reader-scanner').innerHTML =
+    '<span class="text-gray-400 text-xs">Iniciando camara...</span>';
 
-  scannerActivo = new Html5Qrcode('reader-scanner', {
-    formatsToSupport: FORMATOS_BARCODE_PRODUCTO,
-    verbose: false,
-  });
+  // Esperamos a que el modal termine de pintarse antes de medir el
+  // contenedor -- si arrancamos la camara con el modal recien visible,
+  // en algunos celulares el contenedor mide ancho/alto 0 y el video
+  // queda invisible aunque la camara este prendida.
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      try {
+        scannerActivo = new Html5Qrcode('reader-scanner', {
+          formatsToSupport: FORMATOS_BARCODE_PRODUCTO,
+          verbose: false,
+        });
 
-  const config = { fps: 10, qrbox: { width: 260, height: 140 }, aspectRatio: 1.4 };
+        const config = { fps: 10, qrbox: { width: 260, height: 140 }, aspectRatio: 1.4 };
 
-  scannerActivo.start(
-    { facingMode: 'environment' },
-    config,
-    (textoDecodificado) => {
-      document.getElementById('input-codigo').value = textoDecodificado;
-      mostrarBanner('Codigo escaneado: ' + textoDecodificado, 'ok');
-      cerrarScanner();
-    },
-    () => { /* frame sin codigo detectado todavia, no es un error */ }
-  ).catch((err) => {
-    mostrarErrorScanner('No se pudo acceder a la camara (' + err + '). Podes escribir el codigo manualmente.');
+        scannerActivo.start(
+          { facingMode: 'environment' },
+          config,
+          (textoDecodificado) => {
+            document.getElementById('input-codigo').value = textoDecodificado;
+            mostrarBanner('Codigo escaneado: ' + textoDecodificado, 'ok');
+            cerrarScanner();
+          },
+          () => { /* frame sin codigo detectado todavia, no es un error */ }
+        ).catch((err) => {
+          mostrarErrorScanner('No se pudo acceder a la camara (' + err + '). Podes escribir el codigo manualmente.');
+        });
+      } catch (err) {
+        mostrarErrorScanner('No se pudo iniciar el escaner (' + err + '). Podes escribir el codigo manualmente.');
+      }
+    }, 100);
   });
 }
 
