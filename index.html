@@ -818,7 +818,8 @@ function construirPDF() {
   doc.setTextColor(150, 150, 150);
   doc.text('Doble Control de Proveedores - Walmart Proteccion de Activos (c) 2026', 1.3, y + 1.7);
 
-  const nombreArchivo = 'DobleControl_' + proveedor.replace(/\s+/g, '') + '_' + new Date().toISOString().slice(0, 10) + '.pdf';
+  const fechaHoraArchivo = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-');
+  const nombreArchivo = 'DobleControl_' + proveedor.replace(/\s+/g, '') + '_' + fechaHoraArchivo + '.pdf';
   return { doc, nombreArchivo };
 }
 
