@@ -831,6 +831,7 @@ const FORMATOS_BARCODE_PRODUCTO = [
 ];
 
 let scannerActivo = null;
+let scannerTeardown = Promise.resolve();
 
 function mostrarErrorScanner(msg) {
   const cont = document.getElementById('scanner-error');
@@ -838,60 +839,70 @@ function mostrarErrorScanner(msg) {
   cont.classList.remove('hidden');
 }
 
-function abrirScanner() {
+function marcarCargandoScanner(visible) {
+  const el = document.getElementById('scanner-loading-msg');
+  if (el) el.classList.toggle('hidden', !visible);
+}
+
+function esperarFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 100)));
+}
+
+async function abrirScanner() {
   document.getElementById('modal-scanner').classList.remove('hidden');
   document.getElementById('scanner-error').classList.add('hidden');
-  document.getElementById('scanner-loading-msg').classList.remove('hidden');
+  marcarCargandoScanner(true);
 
-  // Esperamos a que el modal termine de pintarse antes de medir el
-  // contenedor -- si arrancamos la camara con el modal recien visible,
-  // en algunos celulares el contenedor mide ancho/alto 0 y el video
-  // queda invisible aunque la camara este prendida.
-  requestAnimationFrame(() => {
-    setTimeout(() => {
-      try {
-        scannerActivo = new Html5Qrcode('reader-scanner', {
-          formatsToSupport: FORMATOS_BARCODE_PRODUCTO,
-          verbose: false,
-        });
+  // Si la sesion anterior de la camara todavia se esta cerrando (stop/clear
+  // son asincronicos), esperamos a que termine antes de arrancar una nueva.
+  // Si no, las dos instancias de Html5Qrcode compiten por el mismo
+  // contenedor y la camara nueva queda rota o invisible.
+  await scannerTeardown;
 
-        // Sin qrbox/aspectRatio fijos: usamos todo el cuadro de la camara
-        // para escanear. Forzar una region recortada (qrbox) con una
-        // relacion de aspecto que no coincide con la del video real es
-        // una causa conocida de que el visor quede oculto detras de la
-        // capa sombreada de la libreria.
-        const config = { fps: 10 };
+  // Esperamos tambien a que el modal termine de pintarse antes de medir el
+  // contenedor -- si arrancamos la camara con el modal recien visible, en
+  // algunos celulares el contenedor mide ancho/alto 0 y el video queda
+  // invisible aunque la camara este prendida.
+  await esperarFrame();
 
-        scannerActivo.start(
-          { facingMode: 'environment' },
-          config,
-          (textoDecodificado) => {
-            document.getElementById('input-codigo').value = textoDecodificado;
-            mostrarBanner('Codigo escaneado: ' + textoDecodificado, 'ok');
-            cerrarScanner();
-          },
-          () => { /* frame sin codigo detectado todavia, no es un error */ }
-        ).then(() => {
-          document.getElementById('scanner-loading-msg').classList.add('hidden');
-        }).catch((err) => {
-          mostrarErrorScanner('No se pudo acceder a la camara (' + err + '). Podes escribir el codigo manualmente.');
-        });
-      } catch (err) {
-        mostrarErrorScanner('No se pudo iniciar el escaner (' + err + '). Podes escribir el codigo manualmente.');
-      }
-    }, 100);
-  });
+  try {
+    scannerActivo = new Html5Qrcode('reader-scanner', {
+      formatsToSupport: FORMATOS_BARCODE_PRODUCTO,
+      verbose: false,
+    });
+
+    // Sin qrbox/aspectRatio fijos: usamos todo el cuadro de la camara para
+    // escanear. Forzar una region recortada (qrbox) con una relacion de
+    // aspecto que no coincide con la del video real es una causa conocida
+    // de que el visor quede oculto detras de la capa sombreada de la
+    // libreria.
+    const config = { fps: 10 };
+
+    await scannerActivo.start(
+      { facingMode: 'environment' },
+      config,
+      (textoDecodificado) => {
+        document.getElementById('input-codigo').value = textoDecodificado;
+        mostrarBanner('Codigo escaneado: ' + textoDecodificado, 'ok');
+        cerrarScanner();
+      },
+      () => { /* frame sin codigo detectado todavia, no es un error */ }
+    );
+    marcarCargandoScanner(false);
+  } catch (err) {
+    mostrarErrorScanner('No se pudo acceder a la camara (' + err + '). Podes escribir el codigo manualmente.');
+  }
 }
 
 function cerrarScanner() {
-  const modal = document.getElementById('modal-scanner');
+  document.getElementById('modal-scanner').classList.add('hidden');
+  marcarCargandoScanner(true);
+
   const activo = scannerActivo;
   scannerActivo = null;
   if (activo) {
-    activo.stop().then(() => activo.clear()).catch(() => {});
+    scannerTeardown = activo.stop().then(() => activo.clear()).catch(() => {});
   }
-  modal.classList.add('hidden');
-  document.getElementById('scanner-loading-msg').classList.remove('hidden');
 }
 
 function fmtCantidad(v) {
